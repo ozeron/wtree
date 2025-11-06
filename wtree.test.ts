@@ -151,4 +151,153 @@ describe("wtree", () => {
     const worktreePath = join(absPath, "abs-test");
     expect(existsSync(worktreePath)).toBe(true);
   });
+
+  test("OS-specific config support", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Create OS-specific config
+    const platform = process.platform === "win32" ? "windows" : "unix";
+    const configKey = `setup-worktree-${platform}`;
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        [configKey]: ["echo 'OS-specific setup'"],
+        "setup-worktree": ["echo 'Generic setup'"],
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create os-test`.quiet();
+
+    const worktreePath = join(TEST_DIR, "worktrees", "os-test");
+    expect(existsSync(worktreePath)).toBe(true);
+  });
+
+  test("script file support", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Create a test script with absolute path
+    const cursorDir = join(TEST_REPO, ".cursor");
+    mkdirSync(cursorDir, { recursive: true });
+
+    const scriptPath = join(cursorDir, "setup.sh");
+    writeFileSync(scriptPath, "#!/bin/bash\ntouch test-output.txt\n");
+    await $`chmod +x ${scriptPath}`.quiet();
+
+    // Update config to use absolute script path
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [scriptPath],
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create script-test`.quiet();
+
+    const worktreePath = join(TEST_DIR, "worktrees", "script-test");
+    expect(existsSync(worktreePath)).toBe(true);
+    expect(existsSync(join(worktreePath, "test-output.txt"))).toBe(true);
+  });
+
+  test("config search path priority", async () => {
+    // Create config in repo root
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Verify it finds the config
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create search-test`.quiet();
+    const worktreePath = join(TEST_DIR, "worktrees", "search-test");
+    expect(existsSync(worktreePath)).toBe(true);
+  });
+
+  test("cleanup: prune command", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Update config
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+      }),
+    );
+
+    // Create and manually delete a worktree
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create prune-test`.quiet();
+    const worktreePath = join(TEST_DIR, "worktrees", "prune-test");
+
+    rmSync(worktreePath, { recursive: true, force: true });
+
+    // Prune should clean up the entry
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} prune`.quiet();
+
+    // Verify it's gone from git worktree list
+    const list = await $`cd ${TEST_REPO} && git worktree list`.text();
+    expect(list).not.toContain("prune-test");
+  });
+
+  test("cleanup: dry-run mode", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+        "worktree.cleanup.enabled": true,
+        "worktree.cleanup.retentionDays": 0,
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create cleanup-test`.quiet();
+
+    // Dry run should not actually remove
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} clean --dry-run`.quiet();
+
+    const worktreePath = join(TEST_DIR, "worktrees", "cleanup-test");
+    expect(existsSync(worktreePath)).toBe(true);
+  });
+
+  test("metadata tracking on create", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create meta-test`.quiet();
+
+    // Check metadata file exists
+    const metadataPath = join(TEST_REPO, ".git", "wtree-metadata.json");
+    expect(existsSync(metadataPath)).toBe(true);
+
+    const metadata = JSON.parse(await Bun.file(metadataPath).text());
+    expect(metadata.worktrees).toBeArrayOfSize(1);
+    expect(metadata.worktrees[0].branch).toBe("meta-test");
+  });
+
+  test("metadata cleanup on close", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create meta-close-test`.quiet();
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} close meta-close-test`.quiet();
+
+    // Check metadata file is updated
+    const metadataPath = join(TEST_REPO, ".git", "wtree-metadata.json");
+    const metadata = JSON.parse(await Bun.file(metadataPath).text());
+    expect(metadata.worktrees.find((wt) => wt.branch === "meta-close-test")).toBeUndefined();
+  });
 });
