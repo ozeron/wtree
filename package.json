@@ -6,14 +6,40 @@
   "bin": {
     "wtree": "./wtree.ts"
   },
+  "files": [
+    "wtree.ts",
+    "README.md"
+  ],
   "scripts": {
-    "install-global": "bun link"
+    "install-global": "bun link",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint": "biome lint --write .",
+    "lint:check": "biome lint .",
+    "check": "biome check --write .",
+    "test": "bun test"
   },
   "keywords": [
     "git",
     "worktree",
-    "cli"
+    "cli",
+    "bun",
+    "cursor"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ozeron/wtree.git"
+  },
+  "homepage": "https://github.com/ozeron/wtree#readme",
+  "bugs": {
+    "url": "https://github.com/ozeron/wtree/issues"
+  },
   "author": "ozeron@me.com",
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.4"
+  }
 }

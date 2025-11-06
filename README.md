@@ -13,15 +13,33 @@ Simplified git worktree management tool with Cursor compatibility.
 
 ## Installation
 
+### Using bunx (recommended)
+
+No installation needed! Run directly:
+
 ```bash
-# Clone or copy wtree.ts to your project
-# Make it executable
-chmod +x wtree.ts
+bunx wtree init
+bunx wtree create feature/my-feature
+```
 
-# Link globally (optional)
+### Global installation
+
+```bash
+# Install globally with Bun
+bun install -g wtree
+
+# Or link from source
+git clone https://github.com/ozeron/wtree.git
+cd wtree
 bun link
+```
 
-# Or run directly
+### Local installation
+
+```bash
+# Clone and run directly
+git clone https://github.com/ozeron/wtree.git
+cd wtree
 ./wtree.ts <command>
 ```
 
@@ -55,10 +73,18 @@ Shows all existing git worktrees.
 ### Create a Worktree
 
 ```bash
+# Branch from origin's default branch (main/master)
 wtree create feature/new-feature
+
+# Branch from a specific base branch
+wtree create hotfix/urgent-fix develop
 ```
 
-Creates a new worktree and runs setup commands defined in the config.
+Creates a new worktree that branches from `origin/main` (or `origin/master`) by default. You can optionally specify a different base branch as the second argument.
+
+The worktree will automatically run setup commands defined in your config.
+
+**Note:** Having uncommitted changes in your current worktree is fine - each worktree has its own working directory.
 
 ### Close a Worktree
 
@@ -148,6 +174,26 @@ Uses an absolute path directly:
 /Users/you/code/your-repo/  # Main repo (anywhere)
 ```
 Useful for temporary worktrees or shared locations.
+
+### Branching Behavior
+
+wtree creates worktrees by branching from **origin's default branch** (typically `origin/main` or `origin/master`). This ensures you're always starting from the latest upstream code, regardless of what branch you're currently on.
+
+**How it works:**
+1. Detects your repository's default branch from `origin/HEAD`
+2. Creates new branch from `origin/<default-branch>`
+3. Sets up the worktree with the new branch
+
+**Custom base branch:**
+```bash
+# Branch from a specific branch
+wtree create feature/new-feature develop
+```
+
+**Why this matters:**
+- ✅ Always start from a clean, up-to-date base
+- ✅ Uncommitted changes in your current worktree don't affect new worktrees
+- ✅ Multiple team members can work on different features independently
 
 ## Example Configuration
 

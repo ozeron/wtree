@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 
-import { existsSync } from "fs";
-import { mkdir } from "fs/promises";
-import { join, resolve, dirname } from "path";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { $ } from "bun";
 
 // ANSI color codes
@@ -23,10 +23,10 @@ interface Config {
 
 const CONFIG_PATH = "worktree.json";
 const CURSOR_CONFIG_PATH = ".cursor/worktrees.json";
-const DEFAULT_CONFIG: Config = {
+const DEFAULT_CONFIG = {
   dir: "../worktrees",
   "setup-worktree": ["bun install"],
-};
+} as const;
 
 function log(message: string, color: keyof typeof colors = "reset") {
   console.log(`${colors[color]}${message}${colors.reset}`);
@@ -73,6 +73,30 @@ async function getRepoRoot(): Promise<string> {
   }
 }
 
+async function getDefaultBranch(): Promise<string> {
+  try {
+    // Try to get the default branch from origin
+    const result = await $`git symbolic-ref refs/remotes/origin/HEAD`.text();
+    const defaultBranch = result.trim().replace("refs/remotes/origin/", "");
+    return defaultBranch;
+  } catch {
+    // Fallback to common defaults
+    try {
+      await $`git rev-parse --verify origin/main`.quiet();
+      return "main";
+    } catch {
+      try {
+        await $`git rev-parse --verify origin/master`.quiet();
+        return "master";
+      } catch {
+        // Last resort: use current branch
+        const current = await $`git branch --show-current`.text();
+        return current.trim();
+      }
+    }
+  }
+}
+
 async function cmdInit() {
   if (existsSync(CONFIG_PATH)) {
     log(`Config file already exists at ${CONFIG_PATH}`, "yellow");
@@ -85,7 +109,7 @@ async function cmdInit() {
     return;
   }
 
-  await Bun.write(CONFIG_PATH, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
+  await Bun.write(CONFIG_PATH, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
   log(`Created ${CONFIG_PATH}`, "green");
   log("\nDefault configuration:", "cyan");
   log(JSON.stringify(DEFAULT_CONFIG, null, 2), "gray");
@@ -101,20 +125,24 @@ async function cmdList() {
   }
 }
 
-async function cmdCreate(branch?: string) {
+async function cmdCreate(branch?: string, baseBranch?: string) {
   if (!branch) {
-    error("Branch name is required. Usage: wtree create <branch>");
+    error("Branch name is required. Usage: wtree create <branch> [base-branch]");
   }
 
   const config = await loadConfig();
   const repoRoot = await getRepoRoot();
-  const worktreeDir = resolve(repoRoot, config.dir || DEFAULT_CONFIG.dir!);
+  const worktreeDir = resolve(repoRoot, config.dir ?? DEFAULT_CONFIG.dir);
   const worktreePath = join(worktreeDir, branch);
 
   // Check if worktree already exists
   if (existsSync(worktreePath)) {
     error(`Worktree already exists at ${worktreePath}`);
   }
+
+  // Determine base branch
+  const base = baseBranch || (await getDefaultBranch());
+  log(`Branching from 'origin/${base}'...`, "gray");
 
   // Create worktree directory if it doesn't exist
   if (!existsSync(worktreeDir)) {
@@ -124,15 +152,15 @@ async function cmdCreate(branch?: string) {
   log(`Creating worktree for branch '${branch}'...`, "blue");
 
   try {
-    // Create the worktree
-    await $`git worktree add ${worktreePath} -b ${branch}`.quiet();
+    // Create the worktree from the base branch
+    await $`git worktree add ${worktreePath} -b ${branch} origin/${base}`.quiet();
     log(`Created worktree at ${worktreePath}`, "green");
   } catch (e) {
     error(`Failed to create worktree: ${e}`);
   }
 
   // Run setup commands
-  const setupCommands = config["setup-worktree"] || DEFAULT_CONFIG["setup-worktree"]!;
+  const setupCommands = config["setup-worktree"] ?? DEFAULT_CONFIG["setup-worktree"];
   if (setupCommands.length > 0) {
     log("\nRunning setup commands...", "blue");
 
@@ -168,7 +196,7 @@ async function cmdClose(branch?: string) {
 
   const config = await loadConfig();
   const repoRoot = await getRepoRoot();
-  const worktreeDir = resolve(repoRoot, config.dir || DEFAULT_CONFIG.dir!);
+  const worktreeDir = resolve(repoRoot, config.dir ?? DEFAULT_CONFIG.dir);
   const worktreePath = join(worktreeDir, branch);
 
   if (!existsSync(worktreePath)) {
@@ -189,11 +217,13 @@ function showHelp() {
   log("wtree - Simplified git worktree management", "cyan");
   console.log(`
 Usage:
-  wtree init               Create worktree.json with defaults
-  wtree list               Show all worktrees
-  wtree create <branch>    Create a new worktree for the branch
-  wtree close <branch>     Remove a worktree
-  wtree help               Show this help message
+  wtree init                         Create worktree.json with defaults
+  wtree list                         Show all worktrees
+  wtree create <branch> [base]       Create a new worktree
+                                     Branches from origin's default branch
+                                     or specify a custom base branch
+  wtree close <branch>               Remove a worktree
+  wtree help                         Show this help message
 
 Config files (in order of precedence):
   .cursor/worktrees.json   Cursor compatibility mode
@@ -201,7 +231,8 @@ Config files (in order of precedence):
 
 Examples:
   wtree init
-  wtree create feature/new-feature
+  wtree create feature/new-feature              # from origin/main (or master)
+  wtree create hotfix/urgent develop            # from origin/develop
   wtree close feature/new-feature
   wtree list
   `);
@@ -211,6 +242,7 @@ Examples:
 const args = process.argv.slice(2);
 const command = args[0];
 const arg1 = args[1];
+const arg2 = args[2];
 
 switch (command) {
   case "init":
@@ -222,7 +254,7 @@ switch (command) {
     break;
   case "create":
   case "new":
-    await cmdCreate(arg1);
+    await cmdCreate(arg1, arg2);
     break;
   case "close":
   case "remove":
