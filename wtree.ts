@@ -119,7 +119,34 @@ async function cmdList() {
   try {
     const result = await $`git worktree list`.text();
     log("Git Worktrees:", "cyan");
-    console.log(result);
+
+    // Parse and colorize the output
+    const lines = result.trim().split("\n");
+    for (const line of lines) {
+      // Match pattern: path commit [branch] status
+      const match = line.match(/^(.+?)\s+([a-f0-9]+)\s+(\[.+?\])(\s+.+)?$/);
+
+      if (match) {
+        const [, path, commit, branch, status] = match;
+
+        // Build colored output
+        let output = `${path}  ${colors.gray}${commit}${colors.reset}  ${colors.green}${branch}${colors.reset}`;
+
+        if (status) {
+          // Highlight prunable in yellow
+          const coloredStatus = status.replace(
+            /prunable/g,
+            `${colors.yellow}prunable${colors.reset}`,
+          );
+          output += coloredStatus;
+        }
+
+        console.log(output);
+      } else {
+        // Fallback for lines that don't match the pattern
+        console.log(line);
+      }
+    }
   } catch (e) {
     error(`Failed to list worktrees: ${e}`);
   }
