@@ -89,10 +89,14 @@ The worktree will automatically run setup commands defined in your config.
 ### Close a Worktree
 
 ```bash
+# Close any worktree by branch name
 wtree close feature/new-feature
+
+# Works with any existing worktree, even those not created by wtree
+wtree close conductor/harare
 ```
 
-Removes the specified worktree.
+Removes the specified worktree by finding it in `git worktree list`. **No config file required** - works with any existing worktree!
 
 ## Configuration
 

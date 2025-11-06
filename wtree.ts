@@ -194,20 +194,46 @@ async function cmdClose(branch?: string) {
     error("Branch name is required. Usage: wtree close <branch>");
   }
 
-  const config = await loadConfig();
-  const repoRoot = await getRepoRoot();
-  const worktreeDir = resolve(repoRoot, config.dir ?? DEFAULT_CONFIG.dir);
-  const worktreePath = join(worktreeDir, branch);
-
-  if (!existsSync(worktreePath)) {
-    error(`Worktree not found at ${worktreePath}`);
-  }
-
-  log(`Removing worktree '${branch}'...`, "blue");
+  log(`Looking for worktree '${branch}'...`, "blue");
 
   try {
+    // Get list of all worktrees
+    const result = await $`git worktree list --porcelain`.text();
+
+    // Parse the worktree list to find the matching branch
+    const worktrees = result.trim().split("\n\n");
+    let worktreePath: string | null = null;
+
+    for (const worktreeBlock of worktrees) {
+      const lines = worktreeBlock.split("\n");
+      const pathLine = lines.find((l) => l.startsWith("worktree "));
+      const branchLine = lines.find((l) => l.startsWith("branch "));
+
+      if (pathLine && branchLine) {
+        const path = pathLine.replace("worktree ", "");
+        const branchRef = branchLine.replace("branch ", "");
+        const branchName = branchRef.replace("refs/heads/", "");
+
+        if (branchName === branch) {
+          worktreePath = path;
+          break;
+        }
+      }
+    }
+
+    if (!worktreePath) {
+      error(`Worktree with branch '${branch}' not found`);
+    }
+
+    // Check if it's the main worktree
+    const repoRoot = await getRepoRoot();
+    if (worktreePath === repoRoot) {
+      error("Cannot remove the main worktree");
+    }
+
+    log(`Removing worktree at ${worktreePath}...`, "blue");
     await $`git worktree remove ${worktreePath}`.quiet();
-    log(`Removed worktree at ${worktreePath}`, "green");
+    log(`Removed worktree '${branch}'`, "green");
   } catch (e) {
     error(`Failed to remove worktree: ${e}`);
   }
@@ -222,18 +248,20 @@ Usage:
   wtree create <branch> [base]       Create a new worktree
                                      Branches from origin's default branch
                                      or specify a custom base branch
-  wtree close <branch>               Remove a worktree
+  wtree close <branch>               Remove any worktree by branch name
+                                     Works with or without config file
   wtree help                         Show this help message
 
 Config files (in order of precedence):
-  .cursor/worktrees.json   Cursor compatibility mode
-  worktree.json            Default configuration
+  .cursor/worktrees.json   Cursor compatibility mode (create command only)
+  worktree.json            Default configuration (create command only)
 
 Examples:
   wtree init
   wtree create feature/new-feature              # from origin/main (or master)
   wtree create hotfix/urgent develop            # from origin/develop
-  wtree close feature/new-feature
+  wtree close feature/new-feature               # close any worktree
+  wtree close conductor/harare                  # works even without config!
   wtree list
   `);
 }
