@@ -1,112 +1,60 @@
 # wtree
 
-Simplified git worktree management tool with Cursor compatibility.
+A simple CLI for managing git worktrees. Works great with Cursor IDE.
 
-## Features
+## Why?
 
-- Single-file CLI (~200 lines)
-- Default config: `worktree.json`
-- Cursor compatibility: Auto-detects `.cursor/worktrees.json`
-- Automatic setup command execution
-- Variable substitution support
-- Zero external dependencies (uses Bun APIs)
+Ever been deep in feature work when an urgent bug comes up? Normally you'd have to:
+- Stash your changes
+- Switch branches
+- Fix the bug
+- Switch back
+- Unstash
+- Remember what you were doing...
 
-## Installation
-
-### Using bunx (recommended)
-
-No installation needed! Run directly:
+With worktrees, you just spin up a fresh workspace:
 
 ```bash
+wtree create hotfix/urgent-bug
+cd ../worktrees/hotfix/urgent-bug
+# Fix bug, commit, push
+# Your original work is untouched
+```
+
+Each worktree is a separate working directory for the same repo. No more stashing.
+
+## Quick Start
+
+```bash
+# Run without installing
 bunx wtree init
-bunx wtree create feature/my-feature
-```
+bunx wtree create feature/new-feature
 
-### Global installation
-
-```bash
-# Install globally with Bun
+# Or install globally
 bun install -g wtree
-
-# Or link from source
-git clone https://github.com/ozeron/wtree.git
-cd wtree
-bun link
 ```
 
-### Local installation
+That's it. Now you have a new worktree at `../worktrees/feature/new-feature` ready to go.
+
+## Common Commands
 
 ```bash
-# Clone and run directly
-git clone https://github.com/ozeron/wtree.git
-cd wtree
-./wtree.ts <command>
-```
-
-## Usage
-
-### Initialize Configuration
-
-```bash
-wtree init
-```
-
-Creates `worktree.json` with default configuration:
-
-```json
-{
-  "dir": "../worktrees",
-  "setup-worktree": [
-    "bun install"
-  ]
-}
-```
-
-### List Worktrees
-
-```bash
+# See all your worktrees
 wtree list
+
+# Create a new worktree (branches from origin/main by default)
+wtree create feature/my-feature
+
+# Emergency hotfix from develop branch
+wtree create hotfix/urgent develop
+
+# Done with a worktree? Remove it
+wtree close feature/my-feature
 ```
-
-Shows all existing git worktrees.
-
-### Create a Worktree
-
-```bash
-# Branch from origin's default branch (main/master)
-wtree create feature/new-feature
-
-# Branch from a specific base branch
-wtree create hotfix/urgent-fix develop
-```
-
-Creates a new worktree that branches from `origin/main` (or `origin/master`) by default. You can optionally specify a different base branch as the second argument.
-
-The worktree will automatically run setup commands defined in your config.
-
-**Note:** Having uncommitted changes in your current worktree is fine - each worktree has its own working directory.
-
-### Close a Worktree
-
-```bash
-# Close any worktree by branch name
-wtree close feature/new-feature
-
-# Works with any existing worktree, even those not created by wtree
-wtree close conductor/harare
-```
-
-Removes the specified worktree by finding it in `git worktree list`. **No config file required** - works with any existing worktree!
 
 ## Configuration
 
-wtree uses Cursor-compatible configuration format. You can create either:
-- `worktree.json` (default)
-- `.cursor/worktrees.json` (Cursor IDE compatibility)
-
-**Config precedence**: If `.cursor/worktrees.json` exists, it will be used. Otherwise, `worktree.json` is used.
-
-### Configuration Format
+Run `wtree init` to create `worktree.json`:
 
 ```json
 {
@@ -118,115 +66,93 @@ wtree uses Cursor-compatible configuration format. You can create either:
 }
 ```
 
-### Configuration Options
+This tells wtree:
+- Where to create worktrees (`dir`)
+- What commands to run after creating one (`setup-worktree`)
 
-- **dir**: Where worktrees will be created (relative to repo root)
-- **setup-worktree**: Commands to run after creating a worktree
-  - Lines starting with `#` are skipped (comments)
-  - `$ROOT_WORKTREE_PATH` is replaced with the main repository path
+The setup commands are super useful - no more manually running `npm install` in every new worktree.
 
-### Directory Configuration Examples
+### Where do worktrees go?
 
-The `dir` field supports both **relative** (resolved from repo root) and **absolute** paths. Here are common patterns:
+By default: `../worktrees/branch-name/`
 
-#### `"dir": "../worktrees"` (recommended)
-Groups all worktrees in a dedicated folder:
-```
-/Users/you/code/
-├── your-repo/           # Main repo
-└── worktrees/           # All worktrees
-    ├── feature-auth/
-    └── bugfix-login/
-```
+So if your repo is at `/Users/you/code/my-app`, worktrees go in `/Users/you/code/worktrees/`.
 
-#### `"dir": ".."`
-Creates worktrees directly one level up:
-```
-/Users/you/code/
-├── your-repo/           # Main repo
-├── feature-auth/        # Worktree
-└── bugfix-login/        # Worktree
-```
-
-#### `"dir": "./worktrees"`
-Creates worktrees inside the repo (not recommended):
-```
-/Users/you/code/your-repo/
-├── wtree.ts
-└── worktrees/           # Worktrees inside repo
-    ├── feature-auth/
-    └── bugfix-login/
-```
-
-#### `"dir": "../../tmp/worktrees"`
-Creates worktrees multiple levels up:
-```
-/Users/you/
-├── code/your-repo/      # Main repo
-└── tmp/worktrees/       # Worktrees 2 levels up
-    ├── feature-auth/
-    └── bugfix-login/
-```
-
-#### `"dir": "/tmp/worktrees"` (absolute path)
-Uses an absolute path directly:
-```
-/tmp/worktrees/          # Worktrees at fixed location
-├── feature-auth/
-└── bugfix-login/
-
-/Users/you/code/your-repo/  # Main repo (anywhere)
-```
-Useful for temporary worktrees or shared locations.
-
-### Branching Behavior
-
-wtree creates worktrees by branching from **origin's default branch** (typically `origin/main` or `origin/master`). This ensures you're always starting from the latest upstream code, regardless of what branch you're currently on.
-
-**How it works:**
-1. Detects your repository's default branch from `origin/HEAD`
-2. Creates new branch from `origin/<default-branch>`
-3. Sets up the worktree with the new branch
-
-**Custom base branch:**
-```bash
-# Branch from a specific branch
-wtree create feature/new-feature develop
-```
-
-**Why this matters:**
-- ✅ Always start from a clean, up-to-date base
-- ✅ Uncommitted changes in your current worktree don't affect new worktrees
-- ✅ Multiple team members can work on different features independently
-
-## Example Configuration
+You can change this:
 
 ```json
 {
-  "dir": "../worktrees",
+  "dir": ".."  // Put them directly next to the main repo
+}
+```
+
+Or use an absolute path:
+
+```json
+{
+  "dir": "/tmp/worktrees"  // Temporary location
+}
+```
+
+### Setup Commands
+
+These run automatically when you create a worktree:
+
+```json
+{
   "setup-worktree": [
-    "# Node version management",
-    "# fnm use",
-    "# Install dependencies",
+    "# This is a comment - lines starting with # are skipped",
     "bun install",
-    "# Copy environment file from main repo",
     "cp $ROOT_WORKTREE_PATH/.env .env",
-    "# Run any custom setup",
     "make setup"
   ]
 }
 ```
 
-## Command Aliases
+`$ROOT_WORKTREE_PATH` gets replaced with your main repo's path.
 
-- `list` / `ls` - List worktrees
-- `create` / `new` - Create a worktree
-- `close` / `remove` / `rm` - Remove a worktree
+## How It Works
+
+When you run `wtree create feature/my-feature`:
+
+1. Branches from `origin/main` (or `origin/master`)
+2. Creates the worktree in your configured directory
+3. Runs your setup commands
+4. Done!
+
+Your new worktree is completely clean - even if your current workspace has uncommitted changes. That's the magic of worktrees.
+
+## Cursor IDE Support
+
+If you use Cursor IDE, wtree will automatically detect and use `.cursor/worktrees.json` if it exists. Same format, just works.
+
+## Notes
+
+- `wtree close` works even without a config file - it'll close any worktree
+- You can't accidentally delete your main workspace
+- Branches are always created from origin, not your local branch
+- Each worktree has its own working directory but shares the same .git folder
+
+## Installation
+
+**Recommended**: Just use `bunx wtree` - no installation needed.
+
+**Global install**:
+```bash
+bun install -g wtree
+```
+
+**From source**:
+```bash
+git clone https://github.com/ozeron/wtree.git
+cd wtree
+bun link
+```
 
 ## Requirements
 
-- [Bun](https://bun.sh) runtime
-- Git repository
+- [Bun](https://bun.sh)
+- Git with worktree support (Git 2.5+)
 
 ## License
 
