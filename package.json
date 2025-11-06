@@ -1,0 +1,19 @@
+{
+  "name": "wtree",
+  "version": "1.0.0",
+  "description": "Simplified git worktree management tool",
+  "type": "module",
+  "bin": {
+    "wtree": "./wtree.ts"
+  },
+  "scripts": {
+    "install-global": "bun link"
+  },
+  "keywords": [
+    "git",
+    "worktree",
+    "cli"
+  ],
+  "author": "ozeron@me.com",
+  "license": "MIT"
+}

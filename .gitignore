@@ -1,0 +1,5 @@
+node_modules/
+worktree.json
+.cursor/
+*.log
+.DS_Store
