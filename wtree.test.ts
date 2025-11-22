@@ -23,6 +23,7 @@ describe("wtree", () => {
     // Clone the remote to create test repo
     await $`cd ${TEST_DIR} && git clone ${TEST_REMOTE} test-repo`.quiet();
     await $`cd ${TEST_REPO} && git config user.email "test@test.com" && git config user.name "Test User"`.quiet();
+    await $`cd ${TEST_REPO} && git config commit.gpgsign false`.quiet();
 
     // Create initial commit and push to origin
     writeFileSync(join(TEST_REPO, "README.md"), "# Test");
