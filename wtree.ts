@@ -380,8 +380,11 @@ async function cmdCreate(branch?: string, baseBranch?: string) {
           const env = { ...process.env, ROOT_WORKTREE_PATH: repoRoot };
           await $`cd ${worktreePath} && ${cmd}`.env(env).quiet();
           log(`    ✓ Success`, "green");
-        } catch (e) {
-          log(`    ✗ Failed: ${e}`, "red");
+        } catch (e: any) {
+          log(`    ✗ Failed`, "red");
+          if (e.stderr) {
+            log(`      ${e.stderr.toString().trim()}`, "gray");
+          }
           setupFailed = true;
         }
         continue;
@@ -402,8 +405,11 @@ async function cmdCreate(branch?: string, baseBranch?: string) {
       try {
         await $`cd ${worktreePath} && ${processedCmd}`.quiet();
         log(`    ✓ Success`, "green");
-      } catch (e) {
-        log(`    ✗ Failed: ${e}`, "red");
+      } catch (e: any) {
+        log(`    ✗ Failed`, "red");
+        if (e.stderr) {
+          log(`      ${e.stderr.toString().trim()}`, "gray");
+        }
         setupFailed = true;
       }
     }
