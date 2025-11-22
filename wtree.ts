@@ -2,7 +2,7 @@
 
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { $ } from "bun";
 
 // ANSI color codes
@@ -364,12 +364,14 @@ async function cmdCreate(branch?: string, baseBranch?: string) {
 
   // Run setup commands
   const setupCommands = config.setupCommands;
+  let setupFailed = false;
+
   if (setupCommands.length > 0) {
     log("\nRunning setup commands...", "blue");
 
     for (const cmd of setupCommands) {
-      // Check if it's a script file (starts with / or ./ or ../)
-      if (cmd.match(/^(\/|\.\/|\.\.\/)/)) {
+      // Check if it's a script file (absolute path)
+      if (isAbsolute(cmd)) {
         // It's a script file path
         log(`  Running script: ${cmd}`, "cyan");
 
@@ -378,8 +380,12 @@ async function cmdCreate(branch?: string, baseBranch?: string) {
           const env = { ...process.env, ROOT_WORKTREE_PATH: repoRoot };
           await $`cd ${worktreePath} && ${cmd}`.env(env).quiet();
           log(`    ✓ Success`, "green");
-        } catch (e) {
-          log(`    ✗ Failed: ${e}`, "red");
+        } catch (e: any) {
+          log(`    ✗ Failed`, "red");
+          if (e.stderr) {
+            log(`      ${e.stderr.toString().trim()}`, "gray");
+          }
+          setupFailed = true;
         }
         continue;
       }
@@ -390,22 +396,33 @@ async function cmdCreate(branch?: string, baseBranch?: string) {
         continue;
       }
 
-      // Replace variables
-      const processedCmd = cmd.replace(/\$ROOT_WORKTREE_PATH/g, repoRoot);
+      // Replace variables (support both Unix $VAR and Windows %VAR% syntax)
+      let processedCmd = cmd.replace(/\$ROOT_WORKTREE_PATH/g, repoRoot);
+      processedCmd = processedCmd.replace(/%ROOT_WORKTREE_PATH%/g, repoRoot);
 
       log(`  $ ${processedCmd}`, "cyan");
 
       try {
         await $`cd ${worktreePath} && ${processedCmd}`.quiet();
         log(`    ✓ Success`, "green");
-      } catch (e) {
-        log(`    ✗ Failed: ${e}`, "red");
+      } catch (e: any) {
+        log(`    ✗ Failed`, "red");
+        if (e.stderr) {
+          log(`      ${e.stderr.toString().trim()}`, "gray");
+        }
+        setupFailed = true;
       }
     }
   }
 
   // Track worktree metadata
   await trackWorktree(branch, worktreePath);
+
+  if (setupFailed) {
+    log(`\n⚠️  Worktree created but some setup commands failed`, "yellow");
+    log(`  cd ${worktreePath}`, "gray");
+    process.exit(1);
+  }
 
   log(`\nWorktree '${branch}' is ready!`, "green");
   log(`  cd ${worktreePath}`, "gray");
@@ -479,9 +496,14 @@ async function cmdPrune() {
 async function cmdClean(dryRun = false) {
   const config = await loadConfig();
 
-  if (!config.cleanup.enabled && !dryRun) {
-    log("Cleanup is disabled in config. Use --dry-run to preview what would be cleaned.", "yellow");
-    return;
+  if (!config.cleanup.enabled) {
+    if (dryRun) {
+      log("Cleanup is disabled in config, but running dry-run preview anyway...", "yellow");
+    } else {
+      log("Cleanup is disabled in config. Enable it by setting 'worktree.cleanup.enabled': true", "yellow");
+      log("Or use --dry-run to preview what would be cleaned (ignores config).", "gray");
+      return;
+    }
   }
 
   const metadata = await loadMetadata();
@@ -639,6 +661,9 @@ switch (command) {
     await cmdPrune();
     break;
   case "clean":
+    if (arg1 && arg1 !== "--dry-run" && arg1 !== "-n") {
+      error(`Unknown flag: ${arg1}\nSupported flags: --dry-run, -n`);
+    }
     await cmdClean(arg1 === "--dry-run" || arg1 === "-n");
     break;
   case "help":
