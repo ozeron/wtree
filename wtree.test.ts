@@ -300,4 +300,100 @@ describe("wtree", () => {
     const metadata = JSON.parse(await Bun.file(metadataPath).text());
     expect(metadata.worktrees.find((wt) => wt.branch === "meta-close-test")).toBeUndefined();
   });
+
+  test("Bug #1: create with failing setup command shows warning and exits with error", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Create config with a command that will fail
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": ["exit 1"],
+      }),
+    );
+
+    try {
+      await $`cd ${TEST_REPO} && ${WTREE_CMD} create fail-test`;
+      expect(false).toBe(true); // Should not reach here
+    } catch (e) {
+      const stderr = e.stderr ? e.stderr.toString() : "";
+      const stdout = e.stdout ? e.stdout.toString() : "";
+      const output = stderr + stdout;
+
+      // Should show warning about failed setup
+      expect(output).toContain("⚠️");
+      expect(output).toContain("setup commands failed");
+
+      // Worktree should still be created
+      const worktreePath = join(TEST_DIR, "worktrees", "fail-test");
+      expect(existsSync(worktreePath)).toBe(true);
+    }
+  });
+
+  test("Bug #3: Windows variable replacement in commands", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    // Create config with Windows-style variable
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": ["echo %ROOT_WORKTREE_PATH% > windows-var-test.txt"],
+      }),
+    );
+
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} create windows-var-test`.quiet();
+
+    const worktreePath = join(TEST_DIR, "worktrees", "windows-var-test");
+    const outputFile = join(worktreePath, "windows-var-test.txt");
+
+    // Check that the file was created with the replaced variable
+    expect(existsSync(outputFile)).toBe(true);
+    const content = await Bun.file(outputFile).text();
+    expect(content.trim()).toContain(TEST_REPO);
+  });
+
+  test("Bug #4: clean --dry-run with disabled config shows appropriate message", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+        "worktree.cleanup.enabled": false,
+      }),
+    );
+
+    const result = await $`cd ${TEST_REPO} && ${WTREE_CMD} clean --dry-run`.text();
+
+    // Should mention that cleanup is disabled but running anyway
+    expect(result).toContain("disabled");
+    expect(result).toContain("dry-run");
+  });
+
+  test("Bug #5: clean with invalid flag shows error", async () => {
+    await $`cd ${TEST_REPO} && ${WTREE_CMD} init`.quiet();
+
+    writeFileSync(
+      CONFIG_PATH,
+      JSON.stringify({
+        dir: "../worktrees",
+        "setup-worktree": [],
+      }),
+    );
+
+    try {
+      await $`cd ${TEST_REPO} && ${WTREE_CMD} clean --invalid-flag`;
+      expect(false).toBe(true); // Should not reach here
+    } catch (e) {
+      const stderr = e.stderr ? e.stderr.toString() : "";
+      const stdout = e.stdout ? e.stdout.toString() : "";
+      const output = stderr + stdout;
+
+      expect(output).toContain("Unknown flag");
+      expect(output).toContain("--invalid-flag");
+    }
+  });
 });
